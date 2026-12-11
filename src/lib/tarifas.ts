@@ -169,3 +169,62 @@ export function diffClienteConfig(c: ClienteConfig, f: { zoho_tax_id: string; id
 export const clienteOptions = (rows: Cliente[]): Option[] =>
   rows.filter(c => c.status !== 'inactive').map(c => ({ ID: String(c.zoho_id ?? c.id), display: c.nombre, secondary: c.moneda }))
 export const IDIOMA_LABEL: Record<string, string> = { es: 'Español', en: 'Inglés' }
+
+// ── Razones sociales hijas (receptores de CFDI ligados al cliente padre) ──
+export type TipoRazon = 'nacional' | 'extranjero' | 'publico_general'
+export const TIPO_RAZON_LABEL: Record<TipoRazon, string> = { nacional: 'Nacional', extranjero: 'Extranjero', publico_general: 'Público en general' }
+export interface RazonSocial {
+  id: number | null; principal: boolean; cliente_id: string; cliente_nombre?: string; rfc: string; nombre: string; regimen_fiscal: string; cp: string
+  uso_cfdi_omision?: string | null; residencia_fiscal?: string | null; num_reg_id_trib?: string | null; email?: string | null; notas?: string | null
+  activa: boolean; tipo?: TipoRazon
+  validacion?: { estado: 'lista' | 'incompleta' | 'invalida'; faltan?: string[]; bloqueantes?: string[]; avisos?: string[] }
+  cfdi?: { total: number; vigentes: number; monto_por_moneda?: { moneda: string; monto: number }[] }; ultimo_uso?: string | null
+  actualizado_en?: string; actualizado_por?: string | null
+}
+export interface ReporteRazones {
+  total: number; resumen?: { activas: number; inactivas: number; listas: number; incompletas: number; clientes: number }; razones: RazonSocial[]
+}
+export interface RazonesCliente {
+  cliente: { id: string; nombre: string; moneda?: string }; razon_social_omision_id: number | null; receptor_omision: 'principal' | number; razones: RazonSocial[]
+}
+const conRazones = (d: unknown) => isObj(d) && Array.isArray((d as { razones?: unknown }).razones)
+const conRazon = (d: unknown) => isObj(d) && isObj((d as { razon_social?: unknown }).razon_social)
+export const getRazones = (org: string) => read<ReporteRazones>(org, 'razones-sociales', conRazones)
+export const getRazonesCliente = (org: string, clienteId: string) => read<RazonesCliente>(org, `clientes/${encodeURIComponent(clienteId)}/razones-sociales`, conRazones)
+export type RazonBody = Partial<Pick<RazonSocial, 'rfc' | 'nombre' | 'regimen_fiscal' | 'cp' | 'uso_cfdi_omision' | 'residencia_fiscal' | 'num_reg_id_trib' | 'email' | 'notas' | 'activa' | 'tipo'>>
+type RespRazon = { razon_social: RazonSocial; avisos?: string[] }
+export const createRazon = (org: string, clienteId: string, body: RazonBody) => write<RespRazon>(org, 'POST', `clientes/${encodeURIComponent(clienteId)}/razones-sociales`, body, conRazon)
+export const updateRazon = (org: string, id: number, body: RazonBody) => write<RespRazon>(org, 'PATCH', `razones-sociales/${id}`, body, conRazon)
+export const deleteRazon = (org: string, id: number) =>
+  write<{ accion: 'desactivada' | 'borrada'; mensaje?: string }>(org, 'DELETE', `razones-sociales/${id}`, null, d => isObj(d) && ['desactivada', 'borrada'].includes((d as { accion?: string }).accion ?? ''))
+export const setRazonOmision = (org: string, clienteId: string, id: number | null) =>
+  write<unknown>(org, 'PATCH', `clientes/${encodeURIComponent(clienteId)}/config`, { razon_social_omision_id: id }, isObj)
+
+// Formulario → cuerpo. Mismo formato que valida la función; las reglas fiscales las revisa ReportesSandbox.
+export interface FormRazon { tipo: TipoRazon; rfc: string; nombre: string; regimen_fiscal: string; cp: string; uso_cfdi_omision: string; residencia_fiscal: string; num_reg_id_trib: string; email: string; notas: string }
+export const formVacio = (): FormRazon => ({ tipo: 'nacional', rfc: '', nombre: '', regimen_fiscal: '', cp: '', uso_cfdi_omision: 'G03', residencia_fiscal: '', num_reg_id_trib: '', email: '', notas: '' })
+export const formDe = (r: RazonSocial): FormRazon => ({ tipo: r.tipo ?? 'nacional', rfc: r.rfc ?? '', nombre: r.nombre ?? '', regimen_fiscal: r.regimen_fiscal ?? '', cp: r.cp ?? '', uso_cfdi_omision: r.uso_cfdi_omision ?? '',
+  residencia_fiscal: r.residencia_fiscal ?? '', num_reg_id_trib: r.num_reg_id_trib ?? '', email: r.email ?? '', notas: r.notas ?? '' })
+export function cuerpoRazon(f: FormRazon, antes?: RazonSocial): RazonBody {
+  const rfc = f.tipo === 'extranjero' && !f.rfc.trim() ? 'XEXX010101000' : f.tipo === 'publico_general' && !f.rfc.trim() ? 'XAXX010101000' : f.rfc.trim().toUpperCase()
+  if (!/^([A-ZÑ&]{3,4})\d{6}[A-Z0-9]{3}$/.test(rfc)) throw new Error('RFC inválido: 12 o 13 caracteres.')
+  if (!f.nombre.trim()) throw new Error('Escribe la razón social, como aparece en la constancia fiscal.')
+  if (!/^\d{3}$/.test(f.regimen_fiscal.trim())) throw new Error('Régimen fiscal: la clave de 3 dígitos del SAT (p. ej. 601).')
+  if (!/^\d{5}$/.test(f.cp.trim())) throw new Error('Código postal de 5 dígitos.')
+  if (f.uso_cfdi_omision.trim() && !/^[A-Z]{1,2}\d{2}$/i.test(f.uso_cfdi_omision.trim())) throw new Error('Uso del CFDI: una clave del SAT (p. ej. G03).')
+  if (f.tipo === 'extranjero' && !/^[A-Z]{3}$/i.test(f.residencia_fiscal.trim())) throw new Error('Residencia fiscal: clave de país de 3 letras (p. ej. USA).')
+  if (f.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim())) throw new Error('Correo inválido.')
+  const nuevo: RazonBody = {
+    tipo: f.tipo, rfc, nombre: f.nombre.trim(), regimen_fiscal: f.regimen_fiscal.trim(), cp: f.cp.trim(),
+    uso_cfdi_omision: f.uso_cfdi_omision.trim().toUpperCase() || null,
+    residencia_fiscal: f.tipo === 'extranjero' ? f.residencia_fiscal.trim().toUpperCase() : null,
+    num_reg_id_trib: f.tipo === 'extranjero' ? f.num_reg_id_trib.trim() || null : null,
+    email: f.email.trim() || null, notas: f.notas.trim() || null,
+  }
+  if (!antes) return nuevo
+  // Al editar, solo lo que cambió.
+  const cambios: RazonBody = {}
+  for (const [k, v] of Object.entries(nuevo) as [keyof RazonBody, RazonBody[keyof RazonBody]][]) if ((antes[k] ?? null) !== (v ?? null)) (cambios as Record<string, unknown>)[k] = v
+  return cambios
+}
+export const montosCfdi = (r: RazonSocial) => (r.cfdi?.monto_por_moneda ?? []).map(m => formatMoney(m.monto, m.moneda)).join(' · ')

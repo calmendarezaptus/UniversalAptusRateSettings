@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import 'animate.css'
 import { Toaster } from 'sonner'
-import { Building2, Coins, RefreshCw, Scale } from 'lucide-react'
+import { Building2, Coins, FileSignature, RefreshCw, Scale } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { StatusModal, type StatusModalType } from '@/components/StatusModal'
 import { ThemeMenu } from '@/components/ThemeMenu'
 import { ClientesTab, DespachoTab, type Datos } from '@/components/Pestanas'
+import { RazonesTab } from '@/components/Razones'
 import { cn } from '@/lib/utils'
 import { CALENDAR_URL } from '@/lib/api'
 import { useTheme } from '@/lib/ui'
@@ -19,6 +20,7 @@ const uncertainOf = (error: unknown) => error instanceof Error && 'uncertain' in
 const TABS = [
   { id: 'despacho', label: 'Tarifas del despacho', icon: Scale },
   { id: 'clientes', label: 'Clientes', icon: Building2 },
+  { id: 'razones', label: 'Razones sociales', icon: FileSignature },
 ] as const
 type Tab = typeof TABS[number]['id']
 const tabInicial = (): Tab => {
@@ -67,7 +69,7 @@ function App() {
       setClientes({ rows, loading: false, error: '' }); setImpuestos(imp)
     } catch (e) { setClientes({ rows: [], loading: false, error: e instanceof Error ? e.message : 'No se pudieron cargar los clientes.' }) }
   }
-  useEffect(() => { if (tab === 'clientes' && organizationId && !clientes.rows.length && !clientes.loading && !clientes.error) void loadClientes() }, [tab, organizationId]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if ((tab === 'clientes' || tab === 'razones') && organizationId && !clientes.rows.length && !clientes.loading && !clientes.error) void loadClientes() }, [tab, organizationId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const [saving, setSaving] = useState(false)
   const busy = useRef(false)
@@ -110,7 +112,7 @@ function App() {
                 <ThemeMenu theme={theme} setTheme={setTheme} />
                 <MenuButton />
               </div>
-              <p className="text-slate-500 text-sm mt-0.5">Tarifa general, tarifas por cliente, IVA e idioma de la factura</p>
+              <p className="text-slate-500 text-sm mt-0.5">Tarifa general, tarifas por cliente, IVA e idioma de la factura, y razones sociales para el CFDI</p>
             </div>
           </div>
           <div className="flex gap-3 mt-4 lg:mt-0 w-full lg:w-auto">
@@ -142,6 +144,7 @@ function App() {
           ) : !comun ? <p className="text-xs text-slate-500">{loading ? 'Cargando tarifas…' : ''}</p> : (
             <>
               {tab === 'despacho' && <DespachoTab {...comun} />}
+              {tab === 'razones' && <RazonesTab org={comun.org} run={run} saving={saving} clientes={{ ...clientes, reload: () => void loadClientes() }} />}
               <div hidden={tab !== 'clientes'}>
                 <ClientesTab {...comun} clientes={{ ...clientes, reload: () => void loadClientes() }} impuestos={impuestos} />
               </div>

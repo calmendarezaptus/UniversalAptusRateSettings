@@ -68,3 +68,16 @@ test('escrituras: red caída = incierto; error de la API con su mensaje', async 
     assert.deepEqual(req, ['/api/636939444/tarifas/4', 'PATCH', '{"tarifa":2500}'])
   } finally { globalThis.fetch = original }
 })
+
+test('razones sociales: formulario → cuerpo, solo cambios al editar', () => {
+  const f = { ...lib.formVacio(), rfc: ' xia190128j61', nombre: ' XENON INDUSTRIAL ARTICLES ', regimen_fiscal: '601', cp: '62661', uso_cfdi_omision: 'g03' }
+  assert.deepEqual(lib.cuerpoRazon(f), { tipo: 'nacional', rfc: 'XIA190128J61', nombre: 'XENON INDUSTRIAL ARTICLES', regimen_fiscal: '601', cp: '62661', uso_cfdi_omision: 'G03', residencia_fiscal: null, num_reg_id_trib: null, email: null, notas: null })
+  assert.throws(() => lib.cuerpoRazon({ ...f, cp: '123' }), /Código postal/)
+  assert.throws(() => lib.cuerpoRazon({ ...f, rfc: 'ABC' }), /RFC/)
+  assert.throws(() => lib.cuerpoRazon({ ...f, tipo: 'extranjero', rfc: '' }), /Residencia/)
+  assert.equal(lib.cuerpoRazon({ ...f, tipo: 'extranjero', rfc: '', residencia_fiscal: 'usa' }).rfc, 'XEXX010101000')
+  const antes = { id: 4, principal: false, cliente_id: '1', rfc: 'XIA190128J61', nombre: 'XENON INDUSTRIAL ARTICLES', regimen_fiscal: '601', cp: '62661', uso_cfdi_omision: 'G03', activa: true, tipo: 'nacional' }
+  assert.deepEqual(lib.cuerpoRazon(lib.formDe(antes), antes), {})
+  assert.deepEqual(lib.cuerpoRazon({ ...lib.formDe(antes), cp: '01000', notas: 'Filial' }, antes), { cp: '01000', notas: 'Filial' })
+  assert.equal(lib.montosCfdi({ cfdi: { total: 2, vigentes: 2, monto_por_moneda: [{ moneda: 'USD', monto: 58.71 }] } }), '58.71 USD')
+})
