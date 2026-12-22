@@ -63,8 +63,8 @@ export function CeldaTarifa({ tarifa, moneda, editable, saving, onSave, onDelete
 }
 
 // Tabla quién × moneda.
-export function TablaTarifas({ filas, editable, saving, onSave, onDelete, vacio }: {
-  filas: FilaTarifas[]; editable: boolean; saving: boolean; vacio: string
+export function TablaTarifas({ filas, monedas = MONEDAS, editable, saving, onSave, onDelete, vacio }: {
+  filas: FilaTarifas[]; monedas?: readonly string[]; editable: boolean; saving: boolean; vacio: string
   onSave?: (fila: FilaTarifas, moneda: Moneda, monto: number) => Promise<void>; onDelete?: (t: Tarifa) => Promise<void>
 }) {
   if (!filas.length) return <p className="text-xs text-slate-500">{vacio}</p>
@@ -73,7 +73,7 @@ export function TablaTarifas({ filas, editable, saving, onSave, onDelete, vacio 
       <table className="w-full min-w-[520px] text-sm">
         <thead><tr className="text-left text-[11px] text-slate-500 border-b border-slate-200">
           <th className="py-1.5 pr-3 font-medium">Aplica a</th>
-          {MONEDAS.map(m => <th key={m} className="py-1.5 pl-3 font-medium text-right w-[150px]">{m}</th>)}
+          {monedas.map(m => <th key={m} className="py-1.5 pl-3 font-medium text-right w-[150px]">{m}</th>)}
         </tr></thead>
         <tbody className="divide-y divide-slate-100">
           {filas.map(f => (
@@ -82,9 +82,9 @@ export function TablaTarifas({ filas, editable, saving, onSave, onDelete, vacio 
                 <span className="text-slate-800">{f.nombre}</span>
                 <span className="ml-1.5 text-[10px] text-slate-500">{f.quien === 'tipo' ? 'nivel' : f.quien === 'abogado' ? 'abogado' : ''}</span>
               </td>
-              {MONEDAS.map(m => (
+              {monedas.map(m => (
                 <td key={m} className="py-2 pl-3">
-                  <CeldaTarifa tarifa={f.porMoneda[m]} moneda={m} editable={editable} saving={saving}
+                  <CeldaTarifa tarifa={f.porMoneda[m] ?? null} moneda={m} editable={editable} saving={saving}
                     onSave={onSave ? n => onSave(f, m, n) : undefined} onDelete={onDelete} />
                 </td>
               ))}

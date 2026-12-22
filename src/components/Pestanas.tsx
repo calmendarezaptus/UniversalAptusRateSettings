@@ -8,9 +8,10 @@ import { Aviso, CeldaTarifa, LinkBtn, Section, TablaTarifas } from '@/components
 import { cn } from '@/lib/utils'
 import { gradientBtnCls, inputCls, labelCls } from '@/lib/ui'
 import { firmUrl, lawyersUrl } from '@/lib/api'
+import { opcionesMoneda, useMonedas } from '@/lib/monedas'
 import {
   buildTarifaCliente, clienteOptions, clientesConTarifas, createTarifa, deleteTarifa, diffClienteConfig, formatMoney, generales, getClienteConfig, IDIOMA_LABEL,
-  JERARQUIA, MONEDAS, NIVEL_LABEL, nombreAbogado, patchClienteConfig, tabla, tarifasDeCliente, updateTarifa,
+  JERARQUIA, NIVEL_LABEL, nombreAbogado, patchClienteConfig, tabla, tarifasDeCliente, updateTarifa,
   type Abogado, type Cliente, type ClienteConfig, type Cobertura, type FilaTarifas, type FormTarifa, type Impuesto, type Moneda, type Nivel, type Tarifa,
 } from '@/lib/tarifas'
 
@@ -24,7 +25,10 @@ const confirmarQuitar = (t: Tarifa, donde: string) =>
 
 // ── Tarifas del despacho ──
 export function DespachoTab({ org, datos, run, saving, recargar }: Comun) {
-  const gen = generales(datos.tarifas)
+  const monedasDespacho = useMonedas(org)
+  // Columnas: las del despacho y las que ya tengan tarifas (una vieja en EUR sigue visible).
+  const monedas = opcionesMoneda(monedasDespacho, ...datos.tarifas.filter(t => t.proyecto_id == null).map(t => t.moneda))
+  const gen = generales(datos.tarifas, monedas)
   const nivelesMap = useMemo(() => new Map(datos.niveles.map(n => [n.id, n.nombre])), [datos.niveles])
   const abogadosMap = useMemo(() => new Map(datos.abogados.map(a => [a.id, nombreAbogado(a)])), [datos.abogados])
   const porNivel = useMemo(() => tabla(datos.tarifas.filter(t => t.nivel === 'tipo'), { niveles: nivelesMap }), [datos.tarifas, nivelesMap])
@@ -55,7 +59,7 @@ export function DespachoTab({ org, datos, run, saving, recargar }: Comun) {
 
       <Section icon={Scale} title="Tarifa general del despacho" subtitle="La última de la jerarquía: aplica cuando el abogado no tiene tarifa en ningún otro nivel.">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          {MONEDAS.map(m => (
+          {monedas.map(m => (
             <div key={m} className="border border-slate-200 rounded-lg p-3 flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-slate-500">{m}</span>
               <CeldaTarifa tarifa={gen[m]} moneda={m} editable saving={saving} onSave={n => guardarGeneral(m, n)} onDelete={quitar} />
@@ -66,12 +70,12 @@ export function DespachoTab({ org, datos, run, saving, recargar }: Comun) {
 
       <Section icon={Layers} title="Tarifa por nivel" subtitle="Solo consulta. Cada nivel tiene su tarifa por moneda."
         actions={<LinkBtn href={firmUrl(org)}>Editar en Niveles</LinkBtn>}>
-        <TablaTarifas filas={porNivel} editable={false} saving={saving} vacio="Ningún nivel tiene tarifa." />
+        <TablaTarifas filas={porNivel} monedas={monedas} editable={false} saving={saving} vacio="Ningún nivel tiene tarifa." />
       </Section>
 
       <Section icon={UserRound} title="Tarifa propia del abogado" subtitle="Solo consulta. Gana sobre la de su nivel."
         actions={<LinkBtn href={lawyersUrl(org)}>Editar en Abogados</LinkBtn>}>
-        <TablaTarifas filas={propias} editable={false} saving={saving} vacio="Ningún abogado tiene tarifa propia." />
+        <TablaTarifas filas={propias} monedas={monedas} editable={false} saving={saving} vacio="Ningún abogado tiene tarifa propia." />
       </Section>
 
       <Section icon={Receipt} title="Qué tarifa gana" subtitle="De la más específica a la más general, por moneda. Se usa la primera que exista.">
@@ -88,6 +92,7 @@ export function DespachoTab({ org, datos, run, saving, recargar }: Comun) {
 export function ClientesTab({ org, datos, run, saving, recargar, clientes, impuestos }: Comun & {
   clientes: { rows: Cliente[]; loading: boolean; error: string; reload: () => void }; impuestos: Impuesto[]
 }) {
+  const monedasDespacho = useMonedas(org)
   const options = useMemo(() => clienteOptions(clientes.rows), [clientes.rows])
   const conTarifas = useMemo(() => clientesConTarifas(datos.tarifas), [datos.tarifas])
   const [clienteId, setClienteId] = useState('')
@@ -117,10 +122,11 @@ export function ClientesTab({ org, datos, run, saving, recargar, clientes, impue
   const abogadosMap = useMemo(() => new Map(datos.abogados.map(a => [a.id, nombreAbogado(a)])), [datos.abogados])
   const propias = useMemo(() => (clienteId ? tarifasDeCliente(datos.tarifas, clienteId) : []), [datos.tarifas, clienteId])
   const filas = useMemo(() => tabla(propias, { niveles: nivelesMap, abogados: abogadosMap }), [propias, nivelesMap, abogadosMap])
+  const monedasCliente = opcionesMoneda(monedasDespacho, cfg?.moneda, ...propias.map(t => t.moneda))
   const nombreCliente = cfg?.nombre || options.find(o => o.ID === clienteId)?.display || conTarifas.find(c => c.id === clienteId)?.nombre || ''
 
   const guardarCelda = (fila: FilaTarifas, moneda: Moneda, monto: number) => run(async () => {
-    const actual = fila.porMoneda[moneda]
+    const actual = fila.porMoneda[moneda] ?? null
     if (actual) await updateTarifa(org, actual.id, monto)
     else await createTarifa(org, { cliente_id: clienteId, moneda, tarifa: monto, ...(fila.quien === 'tipo' ? { tipo_id: fila.id! } : fila.quien === 'abogado' ? { abogado_id: fila.id! } : {}) })
     toast.success('Tarifa del cliente guardada.'); await recargar()
@@ -130,7 +136,7 @@ export function ClientesTab({ org, datos, run, saving, recargar, clientes, impue
     await deleteTarifa(org, t.id); toast.success('Tarifa quitada.'); await recargar()
   }, 'No se quitó la tarifa')
 
-  const vacioForm: FormTarifa = { quien: 'todos', id: '', moneda: (cfg?.moneda as Moneda) || 'MXN', tarifa: '' }
+  const vacioForm: FormTarifa = { quien: 'todos', id: '', moneda: (cfg?.moneda as Moneda) || monedasDespacho.base, tarifa: '' }
   const [nueva, setNueva] = useState<FormTarifa>(vacioForm)
   const [nuevaError, setNuevaError] = useState('')
   useEffect(() => { setNueva(f => ({ ...f, quien: 'todos', id: '', tarifa: '', moneda: (cfg?.moneda as Moneda) || f.moneda })); setNuevaError('') }, [clienteId, cfg?.moneda])
@@ -202,7 +208,7 @@ export function ClientesTab({ org, datos, run, saving, recargar, clientes, impue
           </Section>
 
           <Section icon={Scale} title="Tarifas del cliente" subtitle="Ganan sobre la tarifa propia del abogado, la de su nivel y la general. Por abogado gana sobre por nivel, y esta sobre la de todos.">
-            <TablaTarifas filas={filas} editable saving={saving} onSave={guardarCelda} onDelete={quitar} vacio="Este cliente no tiene tarifas propias: usa las del abogado, su nivel o la general." />
+            <TablaTarifas filas={filas} monedas={monedasCliente} editable saving={saving} onSave={guardarCelda} onDelete={quitar} vacio="Este cliente no tiene tarifas propias: usa las del abogado, su nivel o la general." />
             <div className="mt-4 border-t border-slate-100 pt-4">
               <p className="text-xs font-semibold text-slate-700 mb-2 flex items-center gap-1.5"><Plus className="w-3.5 h-3.5" />Agregar tarifa</p>
               <div className="grid grid-cols-2 lg:grid-cols-[150px_minmax(0,1fr)_110px_140px_auto] gap-2 items-end">
@@ -221,7 +227,7 @@ export function ClientesTab({ org, datos, run, saving, recargar, clientes, impue
                   )}</label>
                 <label className="space-y-1"><span className={labelCls}>Moneda</span>
                   <select className={selectCls} value={nueva.moneda} onChange={e => setNueva(f => ({ ...f, moneda: e.target.value as Moneda }))}>
-                    {MONEDAS.map(m => <option key={m}>{m}</option>)}
+                    {monedasCliente.map(m => <option key={m}>{m}</option>)}
                   </select></label>
                 <label className="space-y-1"><span className={labelCls}>Tarifa por hora</span>
                   <Input inputMode="decimal" className={cn(inputCls, 'text-right')} placeholder="0.00" value={nueva.tarifa} onChange={e => setNueva(f => ({ ...f, tarifa: e.target.value }))} /></label>

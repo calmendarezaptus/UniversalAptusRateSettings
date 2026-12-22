@@ -5,8 +5,9 @@ import { API_BASE } from './api'
 // la propia del abogado, la del nivel y las de proyecto se muestran como consulta con su enlace.
 export interface Option { ID: string; display: string; secondary?: string; fotoUrl?: string }
 
-export const MONEDAS = ['MXN', 'USD', 'EUR'] as const
-export type Moneda = typeof MONEDAS[number]
+// Monedas: las del despacho (src/lib/monedas.ts) llegan a las pestañas; sin datos, MXN, USD y EUR como antes.
+export const MONEDAS: readonly string[] = ['MXN', 'USD', 'EUR']
+export type Moneda = string
 export type NivelTarifa = 'proyecto_abogado' | 'proyecto_tipo' | 'proyecto' | 'cliente_abogado' | 'cliente_tipo' | 'cliente' | 'abogado' | 'tipo' | 'general'
 
 export interface Tarifa {
@@ -106,7 +107,7 @@ export function formatMoney(n: number | null | undefined, moneda?: string) {
   return moneda ? `${s} ${moneda}` : s
 }
 
-export const generales = (tarifas: Tarifa[]) => Object.fromEntries(MONEDAS.map(m => [m, tarifas.find(t => t.nivel === 'general' && t.moneda === m) ?? null])) as Record<Moneda, Tarifa | null>
+export const generales = (tarifas: Tarifa[], monedas: readonly string[] = MONEDAS) => Object.fromEntries(monedas.map(m => [m, tarifas.find(t => t.nivel === 'general' && t.moneda === m) ?? null])) as Record<Moneda, Tarifa | null>
 
 // Tabla quién × moneda para un conjunto de tarifas (niveles, abogados o las de un cliente).
 export interface FilaTarifas { key: string; quien: 'todos' | 'tipo' | 'abogado'; id: number | null; nombre: string; porMoneda: Record<Moneda, Tarifa | null> }
@@ -119,7 +120,7 @@ export function tabla(tarifas: Tarifa[], nombres: { niveles?: Map<number, string
     const nombre = quien === 'todos' ? 'Todos los abogados'
       : quien === 'tipo' ? (nombres.niveles?.get(id!) ?? t.tipo_nombre ?? `Nivel ${id}`)
       : (nombres.abogados?.get(id!) ?? t.abogado_nombre ?? `Abogado ${id}`)
-    const row = rows.get(key) ?? { key, quien, id, nombre, porMoneda: { MXN: null, USD: null, EUR: null } }
+    const row = rows.get(key) ?? { key, quien, id, nombre, porMoneda: {} }
     row.porMoneda[t.moneda] = t
     rows.set(key, row)
   }

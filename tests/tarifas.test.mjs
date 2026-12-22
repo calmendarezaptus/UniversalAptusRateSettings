@@ -33,6 +33,11 @@ test('generales y tabla quién × moneda', () => {
   const filas = lib.tabla(lib.tarifasDeCliente(tarifas, '9'), { abogados: new Map([[24, 'Jenny Morales']]) })
   assert.deepEqual(filas.map(f => [f.key, f.nombre, f.porMoneda.MXN?.id ?? null, f.porMoneda.USD?.id ?? null]), [['todos:', 'Todos los abogados', null, 5], ['abogado:24', 'Jenny Morales', 4, null]])
   assert.equal(lib.tarifasDeCliente(tarifas, '9').some(x => x.proyecto_id != null), false) // las de proyecto no entran
+  // Ríos Legal: tarifas en DOP
+  const dop = [{ id: 30, moneda: 'DOP', tarifa: 3600, nivel: 'general', abogado_id: null, tipo_id: null, proyecto_id: null, cliente_id: null }, { id: 31, moneda: 'DOP', tarifa: 4000, nivel: 'tipo', abogado_id: null, tipo_id: 1, proyecto_id: null, cliente_id: null }]
+  assert.equal(lib.generales(dop, ['DOP', 'USD']).DOP.id, 30)
+  assert.equal(lib.generales(dop, ['DOP', 'USD']).USD, null)
+  assert.equal(lib.tabla(dop.filter(t => t.nivel === 'tipo'))[0].porMoneda.DOP.id, 31)
 })
 
 test('clientes con tarifas propias (sin contar las de proyecto)', () => {
