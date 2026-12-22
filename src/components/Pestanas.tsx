@@ -1,3 +1,4 @@
+import { impuestoDespacho } from '@/lib/perfil'
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { AlertTriangle, Building2, Globe2, Layers, Plus, Receipt, Scale, UserRound } from 'lucide-react'
@@ -115,7 +116,7 @@ export function ClientesTab({ org, datos, run, saving, recargar, clientes, impue
     const r = await patchClienteConfig(org, clienteId, cambios)
     const fresco = r && (r as ClienteConfig).cliente_id ? r as ClienteConfig : await getClienteConfig(org, clienteId)
     setCfg(fresco); setForm({ zoho_tax_id: fresco.zoho_tax_id ?? '', idioma: fresco.idioma ?? '' })
-    toast.success('IVA e idioma del cliente guardados.')
+    toast.success(`${impuestoDespacho()} e idioma del cliente guardados.`)
   }, 'No se guardó el cliente')
 
   const nivelesMap = useMemo(() => new Map(datos.niveles.map(n => [n.id, n.nombre])), [datos.niveles])
@@ -156,7 +157,7 @@ export function ClientesTab({ org, datos, run, saving, recargar, clientes, impue
 
   return (
     <div className="space-y-4">
-      <Section icon={Building2} title="Cliente" subtitle="Clientes de Books. El IVA y las tarifas del cliente aplican a todos sus proyectos que no tengan los suyos.">
+      <Section icon={Building2} title="Cliente" subtitle={`Clientes de Books. El ${impuestoDespacho()} y las tarifas del cliente aplican a todos sus proyectos que no tengan los suyos.`}>
         <div className="max-w-xl">
           <SearchSelect label="Cliente" icon={<Building2 className="w-3.5 h-3.5 text-slate-400" />} options={options} value={clienteId} onChange={setClienteId}
             loading={clientes.loading} placeholder="Elegir cliente" searchPlaceholder="Buscar cliente..." emptyText="No se encontraron clientes." onRefresh={clientes.reload} allowClear={false} />
@@ -177,7 +178,7 @@ export function ClientesTab({ org, datos, run, saving, recargar, clientes, impue
 
       {clienteId && (
         <>
-          <Section icon={Globe2} title="IVA e idioma de la factura" subtitle={nombreCliente}>
+          <Section icon={Globe2} title={`${impuestoDespacho()} e idioma de la factura`} subtitle={nombreCliente}>
             {cfgError ? <Aviso tone="error">{cfgError}</Aviso> : !cfg ? <p className="text-xs text-slate-500">Cargando…</p> : (
               <div className="space-y-3">
                 <div className="grid grid-cols-1 md:grid-cols-[1fr_1fr_auto] gap-3 items-end">

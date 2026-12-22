@@ -13,6 +13,7 @@ import { CALENDAR_URL } from '@/lib/api'
 import { useTheme } from '@/lib/ui'
 import { getAbogados, getClientes, getCobertura, getImpuestos, getNiveles, getTarifas, type Cliente, type Impuesto } from '@/lib/tarifas'
 import { MenuButton } from '@/components/MenuButton'
+import { impuestoDespacho, usePerfil } from '@/lib/perfil'
 
 type Modal = { isOpen: boolean; type: StatusModalType; title: string; message: string }
 const uncertainOf = (error: unknown) => error instanceof Error && 'uncertain' in error && (error as { uncertain?: boolean }).uncertain === true
@@ -28,6 +29,8 @@ const tabInicial = (): Tab => {
 }
 
 function App() {
+  // Nombre del impuesto del despacho (IVA, ITBIS…) desde su perfil; los textos lo leen con impuestoDespacho().
+  usePerfil()
   const [theme, setTheme] = useTheme()
   const [organizationId, setOrganizationId] = useState<string | null>(null)
   const [statusModal, setStatusModal] = useState<Modal>({ isOpen: false, type: 'info', title: '', message: '' })
@@ -112,7 +115,7 @@ function App() {
                 <ThemeMenu theme={theme} setTheme={setTheme} />
                 <MenuButton />
               </div>
-              <p className="text-slate-500 text-sm mt-0.5">Tarifa general, tarifas por cliente, IVA e idioma de la factura, y razones sociales para el CFDI</p>
+              <p className="text-slate-500 text-sm mt-0.5">Tarifa general, tarifas por cliente, {impuestoDespacho()} e idioma de la factura, y razones sociales para el CFDI</p>
             </div>
           </div>
           <div className="flex gap-3 mt-4 lg:mt-0 w-full lg:w-auto">
@@ -151,7 +154,7 @@ function App() {
             </>
           )}
         </div>
-        <p className="mt-4 text-[11px] text-slate-500 relative z-10">Todo se guarda en Aptus. Desde aquí no se escribe en Books: el IVA solo elige un impuesto que ya existe allá.</p>
+        <p className="mt-4 text-[11px] text-slate-500 relative z-10">Todo se guarda en Aptus. Desde aquí no se escribe en Books: el {impuestoDespacho()} solo elige un impuesto que ya existe allá.</p>
       </Card>
 
       <StatusModal
